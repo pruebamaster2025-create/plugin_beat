@@ -438,7 +438,7 @@ async function createDocumentationFrame(payload) {
   };
 
   const doc = figma.createFrame();
-  doc.name = `${payload.component.name} — Properties documentation`;
+  doc.name = `${payload.component.name} — Documentación de propiedades`;
   doc.resize(frameWidth, frameHeight);
   doc.fills = [{type:"SOLID",color:C.canvas}];
   doc.cornerRadius = 14;
@@ -447,9 +447,9 @@ async function createDocumentationFrame(payload) {
   doc.x = Math.round(figma.viewport.center.x - frameWidth/2);
   doc.y = Math.round(figma.viewport.center.y - frameHeight/2);
 
-  const preview = makeFrame(doc, "Component preview", pad, pad, previewW, frameHeight-48, C.white, 12);
+  const preview = makeFrame(doc, "Vista previa", pad, pad, previewW, frameHeight-48, C.white, 12);
   preview.strokes = [{type:"SOLID",color:C.border}];
-  await createText(preview, "COMPONENT", 18, 16, 10, C.secondary, "Bold");
+  await createText(preview, "COMPONENTE", 18, 16, 10, C.secondary, "Bold");
 
   const previewNodeId = payload.instance ? payload.instance.id :
     (payload.mainComponent ? payload.mainComponent.id : payload.component.id);
@@ -513,10 +513,10 @@ async function createDocumentationFrame(payload) {
   }
 
   const compX = pad + previewW + gap;
-  const compPanel = makeFrame(doc, "Component properties", compX, pad, panelW, panelHeight, C.white, 12);
+  const compPanel = makeFrame(doc, "Propiedades expuestas", compX, pad, panelW, panelHeight, C.white, 12);
   compPanel.strokes = [{type:"SOLID",color:{r:.91,g:.91,b:.91}}];
   await createText(compPanel, "Componente", 18, 17, 15, C.text, "Bold");
-  await createText(compPanel, "From this file", 22, 48, 11, C.secondary);
+  await createText(compPanel, "Archivo actual", 22, 48, 11, C.secondary);
 
   let y = 82;
   for (const item of props) {
@@ -529,12 +529,12 @@ async function createDocumentationFrame(payload) {
   }
 
   const instX = compX + panelW + gap;
-  const instPanel = makeFrame(doc, "Instance properties", instX, pad, panelW, panelHeight, C.white, 12);
+  const instPanel = makeFrame(doc, "Instancias anidadas", instX, pad, panelW, panelHeight, C.white, 12);
   instPanel.strokes = [{type:"SOLID",color:{r:.91,g:.91,b:.91}}];
-  await createText(instPanel, "Instances", 18, 17, 15, C.text, "Bold");
+  await createText(instPanel, "Propiedades expuestas", 18, 17, 15, C.text, "Bold");
 
   if (!nestedInstanceGroups.length) {
-    const emptyState = await createText(instPanel, "No hay propiedades de instancias expuestas.", 20, 58, 10, C.secondary);
+    const emptyState = await createText(instPanel, "No hay propiedades expuestas en instancias anidadas.", 20, 58, 10, C.secondary);
     emptyState.textAutoResize = "HEIGHT";
     emptyState.resize(Math.max(80, panelW - 40), 32);
     emptyState.textAlignHorizontal = "LEFT";
@@ -572,7 +572,8 @@ async function createDocumentationFrame(payload) {
 
   figma.currentPage.selection = [doc];
   figma.viewport.scrollAndZoomIntoView([doc]);
-  figma.notify("Documentación del componente y sus propiedades de instancia generada.");
+  figma.notify("Ficha de propiedades creada en el lienzo.");
+  figma.ui.postMessage({ type: "documentation-status", message: "Ficha creada en el lienzo.", error: false });
 }
 
 
@@ -585,8 +586,8 @@ const SPACING_COLORS = {
   white: { r: 1, g: 1, b: 1 },
   spacingText: { r: 0.30, g: 0.31, b: 0.34 }
 };
-const SPACING_MEASURE_PREFIX = "Spacing measurements — ";
-const SPACING_AUTO_PREFIX = "DocBeat · Auto spacing — ";
+const SPACING_MEASURE_PREFIX = "Medición — ";
+const SPACING_AUTO_PREFIX = "Medición automática — ";
 let spacingAutoEnabled = true;
 let spacingAutoOptions = {
   dimensions: true,
@@ -873,7 +874,7 @@ function spacingCreateOverlay(node,opts,namePrefix=SPACING_MEASURE_PREFIX){
   // clipsContent=false es necesario para que Figma no recorte etiquetas y líneas externas.
   const w=bounds.w, h=bounds.h, ox=0, oy=0;
   const overlay=figma.createFrame();
-  overlay.name="DocBeat";
+  overlay.name=namePrefix + node.name;
   overlay.resize(w,h);overlay.x=bounds.x;overlay.y=bounds.y;
   overlay.fills=[];overlay.strokes=[];overlay.clipsContent=false;overlay.layoutMode="NONE";
   figma.currentPage.appendChild(overlay);
@@ -942,7 +943,7 @@ function spacingIsInsideMeasurementOverlay(node) {
   let current = node;
   while (current) {
     if (current.type === "FRAME" &&
-      (current.name.startsWith(SPACING_AUTO_PREFIX) || current.name.startsWith(SPACING_MEASURE_PREFIX))) {
+      (current.name.startsWith(SPACING_AUTO_PREFIX) || current.name.startsWith(SPACING_MEASURE_PREFIX) || current.getPluginData("docbeat.sourceNodeId"))) {
       return true;
     }
     current = current.parent;
@@ -1043,8 +1044,7 @@ async function spacingRefreshLinkedOverlays(changedIds) {
       const kind = overlay.getPluginData("docbeat.kind");
       const prefix = kind === "auto" ? SPACING_AUTO_PREFIX : SPACING_MEASURE_PREFIX;
       overlay.remove();
-      const replacement = spacingCreateOverlay(source, opts, prefix);
-      replacement.name = "DocBeat";
+      spacingCreateOverlay(source, opts, prefix);
     }
     postAnnotations();
   } catch (error) {
@@ -1091,9 +1091,16 @@ async function refreshAll() {
 function postAnnotations() {
   const nodes = figma.currentPage.findAll(n =>
     n.type === "FRAME" &&
-    (n.name.startsWith(SPACING_MEASURE_PREFIX) || n.name.startsWith(SPACING_AUTO_PREFIX))
+    (n.name.startsWith(SPACING_MEASURE_PREFIX) || n.name.startsWith(SPACING_AUTO_PREFIX) || n.getPluginData("docbeat.sourceNodeId"))
   );
-  figma.ui.postMessage({type:"annotations", items:nodes.map(n=>({id:n.id,name:n.name,width:Math.round(n.width),height:Math.round(n.height)}))});
+  figma.ui.postMessage({type:"annotations", items:nodes.map(n=>{
+    const sourceId=n.getPluginData("docbeat.sourceNodeId");
+    const source=sourceId?figma.getNodeById(sourceId):null;
+    const name=n.name.startsWith(SPACING_AUTO_PREFIX)?n.name.slice(SPACING_AUTO_PREFIX.length):
+      n.name.startsWith(SPACING_MEASURE_PREFIX)?n.name.slice(SPACING_MEASURE_PREFIX.length):
+      source && !source.removed?source.name:"Medición";
+    return {id:n.id,name,width:Math.round(n.width),height:Math.round(n.height)};
+  })});
 }
 figma.on("selectionchange", () => {
   refreshAll();
@@ -1128,7 +1135,12 @@ figma.ui.onmessage = async (msg) => {
     const selected = figma.currentPage.selection;
     let selectedNode = selected.find(n => ["COMPONENT","COMPONENT_SET","INSTANCE"].includes(n.type));
     const target = selectedNode ? await resolveTarget(selectedNode) : null;
-    if (!target || !target.source) { figma.notify("Selecciona un componente, Component Set o instancia para documentar sus propiedades."); return; }
+    if (!target || !target.source) {
+      const message = "Selecciona un componente, conjunto de variantes o instancia para crear la ficha.";
+      figma.notify(message);
+      figma.ui.postMessage({ type: "documentation-status", message, error: true });
+      return;
+    }
     const defs = getDefinitions(target.source);
     const rawInstanceProps = target.instance ? (target.instance.componentProperties || {}) : {};
     const properties = Object.entries(defs).map(([key, def]) => {
@@ -1148,7 +1160,12 @@ figma.ui.onmessage = async (msg) => {
     const variants=target.set?getVariantChildren(target.set).map(child=>({id:child.id,name:child.name,properties:child.variantProperties||{}})):[];
     const payload={component:serializeNodeInfo(target.source),mainComponent:target.main?serializeNodeInfo(target.main):null,componentSet:target.set?serializeNodeInfo(target.set):null,instance:target.instance?{id:target.instance.id,name:target.instance.name}:null,nestedInstanceGroups,properties,variants};
     try { await createDocumentationFrame(payload); }
-    catch(error){figma.notify("Error al generar documentación: "+(error&&error.message?error.message:error),{error:true});console.error(error);}
+    catch(error){
+      const message = "No se pudo crear la ficha: " + (error && error.message ? error.message : error);
+      figma.notify(message,{error:true});
+      figma.ui.postMessage({ type: "documentation-status", message, error: true });
+      console.error(error);
+    }
     return;
   }
   if (msg.type === "measure") {
@@ -1170,7 +1187,7 @@ figma.ui.onmessage = async (msg) => {
     for(const id of ids){
       const node=await figma.getNodeByIdAsync(id);
       if(node && node.type==="FRAME" &&
-        (node.name.startsWith(SPACING_MEASURE_PREFIX) || node.name.startsWith(SPACING_AUTO_PREFIX))){
+        (node.name.startsWith(SPACING_MEASURE_PREFIX) || node.name.startsWith(SPACING_AUTO_PREFIX) || node.getPluginData("docbeat.sourceNodeId"))){
         node.remove();removed++;
       }
     }
