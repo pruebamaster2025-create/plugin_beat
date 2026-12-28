@@ -814,13 +814,13 @@ function spacingPill(parent,label,x,y,color){
   parent.appendChild(frame);
   return {width,height,node:frame};
 }
-function spacingHMeasure(parent,x1,x2,y,label,color,labelY=y-25,labelMode="center"){
+function spacingHMeasure(parent,x1,x2,y,label,color,labelY=y-25,labelMode="center",labelXOverride=null){
   if(x2<x1){const v=x1;x1=x2;x2=v;}
   // The label is placed after the measurement mark, at its terminal end.
   spacingDashedMark(parent,x1,y,Math.max(1,x2-x1),0,color);
   spacingRect(parent,x1,y-3,1.5,7,color);spacingRect(parent,x2-1,y-3,1.5,7,color);
   const estimated=Math.max(54,label.length*5.8+16);
-  const labelX=labelMode==="left"?x1-estimated-10:labelMode==="center"?(x1+x2-estimated)/2:x2+10;
+  const labelX=labelXOverride!==null?labelXOverride:labelMode==="left"?x1-estimated-10:labelMode==="center"?(x1+x2-estimated)/2:x2+10;
   spacingPill(parent,label,labelX,labelY,color);
 }
 function spacingVMeasure(parent,x,y1,y2,label,color,labelX=x+9,labelMode="right"){
@@ -829,11 +829,11 @@ function spacingVMeasure(parent,x,y1,y2,label,color,labelX=x+9,labelMode="right"
   spacingDashedMark(parent,x,y1,0,Math.max(1,y2-y1),color);
   spacingRect(parent,x-3.5,y1,7,1.5,color);spacingRect(parent,x-3.5,y2-1,7,1.5,color);
   const estimated=Math.max(54,label.length*5.8+16);
-  const finalX=labelMode==="left"?x-estimated-10:x+10;
-  const labelY=labelMode==="center"?(y1+y2-26)/2:y2+10;
+  const finalX=labelMode==="outside-left"?labelX-estimated-10:labelMode==="outside-right"?labelX+10:labelMode==="left"?x-estimated-10:x+10;
+  const labelY=labelMode==="center"?(y1+y2-26)/2:labelMode==="outside-left"||labelMode==="outside-right"?(y1+y2-26)/2:y2+10;
   spacingPill(parent,label,finalX,labelY,color);
 }
-function spacingDrawPadding(parent,x,y,w,h,l,color,labelPrefix="padding"){
+function spacingDrawPadding(parent,x,y,w,h,l,color,labelPrefix="padding",rootBounds=null){
   const top=l.paddingTop,right=l.paddingRight,bottom=l.paddingBottom,left=l.paddingLeft;
   const contentW=Math.max(1,w-left-right),contentH=Math.max(1,h-top-bottom);
   // Soft translucent bands make each measured padding region legible without obscuring content.
@@ -845,22 +845,25 @@ function spacingDrawPadding(parent,x,y,w,h,l,color,labelPrefix="padding"){
   // Cotas ancladas a los límites reales del contenedor y del área de contenido.
   const vx=x+Math.max(10,Math.min(w-10,left+Math.min(20,contentW/2)));
   const hy=y+Math.max(10,Math.min(h-10,top+Math.min(20,contentH/2)));
-  if(top>0) spacingVMeasure(parent,vx,y,y+top,spacingValueLabel(top),color,vx+9,"center");
-  if(bottom>0) spacingVMeasure(parent,vx,y+h-bottom,y+h,spacingValueLabel(bottom),color,vx+9,"center");
-  if(left>0) spacingHMeasure(parent,x,x+left,hy,spacingValueLabel(left),color,hy-25,"center");
-  if(right>0) spacingHMeasure(parent,x+w-right,x+w,hy,spacingValueLabel(right),color,hy-25,"right");
+  const root=rootBounds||{x:0,y:0,w,h};
+  // Padding labels sit in the exterior margin of the selected component.
+  // The dimension lines remain attached to the actual padding boundaries.
+  if(top>0) spacingVMeasure(parent,vx,y,y+top,spacingValueLabel(top),color,root.x,"outside-left");
+  if(bottom>0) spacingVMeasure(parent,vx,y+h-bottom,y+h,spacingValueLabel(bottom),color,root.x,"outside-left");
+  if(left>0) spacingHMeasure(parent,x,x+left,hy,spacingValueLabel(left),color,root.y-80,"center");
+  if(right>0) spacingHMeasure(parent,x+w-right,x+w,hy,spacingValueLabel(right),color,root.y+h+8,"center");
 }
-function spacingDrawGap(parent,g,color,prefix){
+function spacingDrawGap(parent,g,color,prefix,rootBounds){
   const label=spacingValueLabel(g.value);
   // Highlight the exact measured gap area with a subtle translucent fill.
   if(g.axis==="column") spacingRect(parent,g.crossStart,g.start,Math.max(1,g.crossEnd-g.crossStart),Math.max(1,g.end-g.start),color,0,0.18);
   else spacingRect(parent,g.start,g.crossStart,Math.max(1,g.end-g.start),Math.max(1,g.crossEnd-g.crossStart),color,0,0.18);
   if(g.axis==="column"){
-    const labelSide=g.x>g.rootWidth/2?"left":"right";
-    spacingVMeasure(parent,g.x,g.start,g.end,label,color,g.x+9,"center");
+    // A vertical gap gets its label beyond the selected component's right edge.
+    spacingVMeasure(parent,g.x,g.start,g.end,label,color,rootBounds.x+rootBounds.w+10,"outside-right");
   } else {
-    const labelY=g.y>g.rootHeight/2?g.y-25:g.y+7;
-    spacingHMeasure(parent,g.start,g.end,g.y,label,color,labelY,"center");
+    // A horizontal gap gets its label below the selected component.
+    spacingHMeasure(parent,g.start,g.end,g.y,label,color,g.y-13,"center",rootBounds.x+rootBounds.w+10);
   }
 }
 function spacingCreateOverlay(node,opts,namePrefix=SPACING_MEASURE_PREFIX){
@@ -883,29 +886,30 @@ function spacingCreateOverlay(node,opts,namePrefix=SPACING_MEASURE_PREFIX){
   if(opts.dimensions){
     // Dimensiones totales: ancho arriba y alto a la derecha, como en la referencia.
     spacingHMeasure(overlay,ox,ox+w,oy-22,spacingValueLabel(w),SPACING_COLORS.dimension,oy-48,"center");
-    spacingVMeasure(overlay,ox+w+22,oy,oy+h,spacingValueLabel(h),SPACING_COLORS.dimension,ox+w+30,"right");
+    spacingVMeasure(overlay,ox+w+72,oy,oy+h,spacingValueLabel(h),SPACING_COLORS.dimension,ox+w+80,"right");
   }
-  if(opts.outerPadding && l.autoLayout) spacingDrawPadding(overlay,ox,oy,w,h,l,SPACING_COLORS.padding,"component padding");
+  const rootBounds={x:ox,y:oy,w,h};
+  if(opts.outerPadding && l.autoLayout) spacingDrawPadding(overlay,ox,oy,w,h,l,SPACING_COLORS.padding,"component padding",rootBounds);
   if(opts.childrenSpacing){
     spacingCalculateGaps(node,node).forEach(g=>spacingDrawGap(overlay,{...g,
       start:g.start+(g.axis==="column"?oy:ox),end:g.end+(g.axis==="column"?oy:ox),
       crossStart:g.crossStart+(g.axis==="column"?ox:oy),crossEnd:g.crossEnd+(g.axis==="column"?ox:oy),
       x:g.x+ox,y:g.y+oy,rootWidth:w,rootHeight:h
-    },SPACING_COLORS.gap,"gap"));
+    },SPACING_COLORS.gap,"gap",rootBounds));
   }
   if(opts.innerGaps){
     spacingCollectNestedGaps(node).forEach(g=>spacingDrawGap(overlay,{...g,
       start:g.start+(g.axis==="column"?oy:ox),end:g.end+(g.axis==="column"?oy:ox),
       crossStart:g.crossStart+(g.axis==="column"?ox:oy),crossEnd:g.crossEnd+(g.axis==="column"?ox:oy),
       x:g.x+ox,y:g.y+oy,rootWidth:w,rootHeight:h
-    },SPACING_COLORS.inner,"inner gap"));
+    },SPACING_COLORS.inner,"inner gap",rootBounds));
   }
   if(opts.innerPadding){
     // Nested container padding measures padding owned by nested Auto Layout containers
     // within the selected component; it must never repeat the root component padding.
     spacingCollectNestedPaddings(node).forEach(entry=>{
       const b=entry.box;
-      spacingDrawPadding(overlay,b.x,b.y,b.w,b.h,entry.layout,SPACING_COLORS.innerPadding,`container padding · ${entry.node.name}`);
+      spacingDrawPadding(overlay,b.x,b.y,b.w,b.h,entry.layout,SPACING_COLORS.innerPadding,`container padding · ${entry.node.name}`,rootBounds);
     });
   }
   // Keep the annotation layer above the documented component and prevent accidental edits.
