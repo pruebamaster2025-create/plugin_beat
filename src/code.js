@@ -590,11 +590,11 @@ const SPACING_MEASURE_PREFIX = "Medición — ";
 const SPACING_AUTO_PREFIX = "Medición automática — ";
 let spacingAutoEnabled = true;
 let spacingAutoOptions = {
-  dimensions: true,
-  outerPadding: true,
+  dimensions: false,
+  outerPadding: false,
   innerPadding: false,
-  childrenSpacing: true,
-  innerGaps: true
+  childrenSpacing: false,
+  innerGaps: false
 };
 let spacingAutoSequence = 0;
 const spacingRound = n => Math.round((Number(n) || 0) * 100) / 100;
@@ -603,6 +603,7 @@ function spacingVisibleChildren(n) {
   return spacingChildrenOf(n).filter(c => c.visible !== false && c.opacity !== 0 && c.layoutPositioning !== "ABSOLUTE");
 }
 const spacingIsFrameLike = n => n && ["FRAME","COMPONENT","COMPONENT_SET","INSTANCE","SECTION","GROUP"].includes(n.type);
+const spacingIsSupportedSelection = n => n && ["FRAME","COMPONENT","COMPONENT_SET","INSTANCE"].includes(n.type);
 const spacingIsAuto = n => n && (n.layoutMode === "HORIZONTAL" || n.layoutMode === "VERTICAL");
 function spacingBounds(n) {
   const b = n.absoluteBoundingBox;
@@ -740,6 +741,11 @@ function spacingMeasureNode(node) {
   return {
     id:node.id,name:node.name,type:node.type,width:spacingRound(node.width),height:spacingRound(node.height),
     layout:l,gaps,innerGaps:spacingCollectNestedGaps(node),
+    innerPaddings:spacingCollectNestedPaddings(node).map(entry=>({
+      name:entry.node.name,
+      top:entry.layout.paddingTop,right:entry.layout.paddingRight,
+      bottom:entry.layout.paddingBottom,left:entry.layout.paddingLeft
+    })),
     children:spacingVisibleChildren(node).map(c=>({name:c.name,type:c.type,width:spacingRound(c.width),height:spacingRound(c.height)}))
   };
 }
@@ -921,9 +927,15 @@ function spacingCreateOverlay(node,opts,namePrefix=SPACING_MEASURE_PREFIX){
 }
 
 function postSpacingSelection() {
-  const n = figma.currentPage.selection.find(node => spacingIsFrameLike(node)) || null;
-  if (!n || n.name.startsWith(SPACING_AUTO_PREFIX)) {
-    figma.ui.postMessage({type:"spacing-selection", data:null, error: figma.currentPage.selection.length ? "Selecciona un frame, componente o instancia para inspeccionar sus medidas." : "Selecciona un nodo para medir."});
+  const selected = figma.currentPage.selection;
+  const n = selected.length === 1 && spacingIsSupportedSelection(selected[0]) && !spacingIsInsideMeasurementOverlay(selected[0]) ? selected[0] : null;
+  if (!n) {
+    const error = selected.length > 1
+      ? "Selecciona un solo componente, frame o instancia para ver sus medidas."
+      : selected.length
+        ? "Selecciona un componente, frame o instancia para ver sus medidas."
+        : "Selecciona un componente y activa una medida para mostrar sus guías.";
+    figma.ui.postMessage({type:"spacing-selection", data:null, error});
     return;
   }
   figma.ui.postMessage({type:"spacing-selection", data:spacingMeasureNode(n)});
@@ -955,20 +967,31 @@ async function spacingAutoMeasureSelection() {
   const selected = figma.currentPage.selection;
   // Automatic annotations are generated only for one explicit selection.
   const node = selected.length === 1 ? selected[0] : null;
-  const eligible = node && spacingIsFrameLike(node) &&
+  const eligible = node && spacingIsSupportedSelection(node) &&
     !spacingIsInsideMeasurementOverlay(node) &&
     !node.getPluginData("docbeat.sourceNodeId");
 
   if (!spacingAutoEnabled) {
     spacingRemoveAutoOverlays();
-    figma.ui.postMessage({type:"auto-spacing-status",enabled:false,message:"Medición automática desactivada."});
+    figma.ui.postMessage({type:"auto-spacing-status",enabled:false,message:"Activa una medida para mostrar sus guías."});
     postAnnotations();
     return;
   }
   if (!eligible) {
-    // Keep the last generated overlay visible when the user deselects the source.
-    // It remains linked to the source node and follows it on the canvas.
-    figma.ui.postMessage({type:"auto-spacing-status",enabled:true,message:"Las mediciones permanecen visibles y vinculadas al componente."});
+    // Automatic guides are visible only while one compatible source is selected.
+    spacingRemoveAutoOverlays();
+    const message = selected.length > 1
+      ? "Selecciona un solo componente, frame o instancia para mostrar sus guías."
+      : selected.length
+        ? "Selecciona un componente, frame o instancia para mostrar sus guías."
+        : "Selecciona un componente y activa una medida para mostrar sus guías.";
+    figma.ui.postMessage({type:"auto-spacing-status",enabled:true,message});
+    postAnnotations();
+    return;
+  }
+  if (!Object.values(spacingAutoOptions).some(Boolean)) {
+    spacingRemoveAutoOverlays();
+    figma.ui.postMessage({type:"auto-spacing-status",enabled:true,message:"Activa una medida para mostrar sus guías."});
     postAnnotations();
     return;
   }
@@ -1120,11 +1143,11 @@ figma.ui.onmessage = async (msg) => {
     spacingAutoEnabled = msg.enabled !== false;
     if (msg.options && typeof msg.options === "object") {
       spacingAutoOptions = {
-        dimensions: msg.options.dimensions !== false,
-        outerPadding: msg.options.outerPadding !== false,
+        dimensions: msg.options.dimensions === true,
+        outerPadding: msg.options.outerPadding === true,
         innerPadding: msg.options.innerPadding === true,
-        childrenSpacing: msg.options.childrenSpacing !== false,
-        innerGaps: msg.options.innerGaps !== false
+        childrenSpacing: msg.options.childrenSpacing === true,
+        innerGaps: msg.options.innerGaps === true
       };
     }
     await spacingAutoMeasureSelection();
