@@ -886,7 +886,7 @@ function spacingCreateOverlay(node,opts,namePrefix=SPACING_MEASURE_PREFIX){
   if(opts.dimensions){
     // Dimensiones totales: ancho arriba y alto a la derecha, como en la referencia.
     spacingHMeasure(overlay,ox,ox+w,oy-22,spacingValueLabel(w),SPACING_COLORS.dimension,oy-48,"center");
-    spacingVMeasure(overlay,ox+w+72,oy,oy+h,spacingValueLabel(h),SPACING_COLORS.dimension,ox+w+80,"right");
+    spacingVMeasure(overlay,ox+w+22,oy,oy+h,spacingValueLabel(h),SPACING_COLORS.dimension,ox+w+30,"right");
   }
   const rootBounds={x:ox,y:oy,w,h};
   if(opts.outerPadding && l.autoLayout) spacingDrawPadding(overlay,ox,oy,w,h,l,SPACING_COLORS.padding,"component padding",rootBounds);
