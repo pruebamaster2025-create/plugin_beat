@@ -25,7 +25,7 @@
     <label class="measure-option guide-inner-gap"><input id="innerGaps" type="checkbox"><i class="guide-key" aria-hidden="true"></i><span><strong>Separación interna</strong><small>Distancia entre elementos anidados</small></span></label>
   </div>
   <div class="status" id="measureStatus" aria-live="polite">Selecciona un componente y activa una medida para mostrar sus guías.</div>
-  <div class="head" style="margin-top:16px"><h2>Mediciones en el lienzo</h2><span class="tiny" id="annotationCount">0 mediciones</span></div><div class="card" id="annotationList"><div class="empty">Las mediciones creadas aparecerán aquí.</div></div><button class="btn" id="deleteAll" type="button">Eliminar todas las mediciones</button><div class="status" id="annotationStatus" aria-live="polite"></div>
+  <div class="head" style="margin-top:16px"><h2>Documentadas en el lienzo</h2><span class="tiny" id="annotationCount">0 mediciones</span></div><div class="card" id="annotationList"><div class="empty">Las medidas documentadas aparecerán aquí.</div></div>
 </section>
 
 </div></main></div></div>
@@ -33,6 +33,7 @@
 let inspection = null;
 let spacing = null;
 let annotations = [];
+let measureOptionsHydrated = false;
 const $ = id => document.getElementById(id);
 const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 function send(type, data = {}) { parent.postMessage({pluginMessage:{type, ...data}}, '*'); }
@@ -116,9 +117,22 @@ function renderSpacing(data) {
 }
 function renderAnnotations() {
   $('annotationCount').textContent = `${annotations.length} ${annotations.length === 1 ? 'medición' : 'mediciones'}`;
-  $('annotationList').innerHTML = annotations.length ? annotations.map(item => `<div class="annot"><span>${esc(item.name)}</span><span class="tiny">${item.width} × ${item.height}</span><button type="button" data-del="${esc(item.id)}" aria-label="Eliminar medición de ${esc(item.name)}">Eliminar</button></div>`).join('') : '<div class="empty">Las mediciones creadas aparecerán aquí.</div>';
-  $('deleteAll').disabled = annotations.length === 0;
-  document.querySelectorAll('[data-del]').forEach(button => button.onclick = () => send('delete-measurements', {ids:[button.dataset.del]}));
+  $('annotationList').innerHTML = annotations.length ? annotations.map(item => `<div class="annot"><span>${esc(item.name)}</span><span class="tiny">${item.width} × ${item.height}</span></div>`).join('') : '<div class="empty">Las medidas documentadas aparecerán aquí.</div>';
+}
+function hydrateMeasureOptions(items) {
+  if (measureOptionsHydrated) return;
+  const keys = ['dimensions', 'outerPadding', 'innerPadding', 'childrenSpacing', 'innerGaps'];
+  const active = Object.fromEntries(keys.map(key => [key, false]));
+  (items || []).filter(item => item.kind === 'auto').forEach(item => {
+    keys.forEach(key => { if (item.options && item.options[key] === true) active[key] = true; });
+  });
+  keys.forEach(key => {
+    const input = $(key);
+    input.checked = active[key];
+    input.closest('.measure-option').classList.toggle('selected', active[key]);
+  });
+  measureOptionsHydrated = true;
+  renderSpacing(spacing);
 }
 function readMeasureOptions() {
   return {dimensions:$('dimensions').checked, outerPadding:$('outerPadding').checked, innerPadding:$('innerPadding').checked, childrenSpacing:$('childrenSpacing').checked, innerGaps:$('innerGaps').checked};
@@ -135,18 +149,16 @@ window.onmessage = event => {
     if (message.error) status('measureStatus', message.error, 'error');
   }
   if (message.type === 'auto-spacing-status') status('measureStatus', message.message, message.error ? 'error' : 'ok');
-  if (message.type === 'annotations') { annotations = message.items || []; renderAnnotations(); }
+  if (message.type === 'annotations') { annotations = message.items || []; hydrateMeasureOptions(annotations); renderAnnotations(); }
   if (message.type === 'documentation-status') status('specStatus', message.message, message.error ? 'error' : 'ok');
 };
 $('refresh').onclick = () => send('refresh');
 $('close').onclick = () => send('close');
 $('generateDoc').onclick = () => { send('generate-frame'); status('specStatus', 'Creando la ficha…'); };
-$('deleteAll').onclick = () => send('delete-measurements', {ids:annotations.map(item => item.id)});
 document.querySelectorAll('.measure-option input').forEach(input => input.onchange = () => {
   input.closest('.measure-option').classList.toggle('selected', input.checked);
   renderSpacing(spacing);
   syncAutoMeasure();
 });
 send('refresh');
-syncAutoMeasure();
 </script></body></html>

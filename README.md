@@ -6,8 +6,8 @@ Plugin de Figma para consultar propiedades de componentes y documentar sus medid
 
 1. Selecciona un componente, una instancia o un conjunto de variantes.
 2. En **Propiedades**, revisa las dimensiones, variantes y propiedades expuestas. Usa **Crear ficha en el lienzo** para generar una documentación visual.
-3. En **Espaciado**, selecciona un componente y activa las medidas que quieres ver. Todas las opciones empiezan desactivadas; las guías se ocultan al quitar la selección.
-4. Administra las capas de medición desde **Mediciones en el lienzo**. Puedes eliminar una o borrar todas.
+3. En **Espaciado**, selecciona un componente y activa las medidas que quieres documentar. Las guías permanecen en el lienzo al cambiar la selección y se quitan al desactivar su opción.
+4. Consulta los componentes documentados en **Documentadas en el lienzo**. Para quitar una categoría de guías, desactiva su opción.
 
 ## Medidas disponibles
 
@@ -23,7 +23,7 @@ Las guías usan colores distintos para dimensiones, padding exterior e interno, 
 - El padding procede de las propiedades de Auto Layout de Figma.
 - Las separaciones geométricas en contenedores libres describen distancias visibles; no representan tokens ni valores declarados de Auto Layout.
 - Las mediciones se dibujan en capas independientes para no cambiar la estructura del componente.
-- Las guías se actualizan cuando cambia la selección, una opción activa o la geometría del componente seleccionado.
+- Las guías se actualizan cuando cambia la geometría del componente documentado o cuando activas o desactivas una opción de medición.
 - Revisa manualmente rotaciones complejas, solapamientos y formas no ortogonales.
 
 ## Instalación en Figma
