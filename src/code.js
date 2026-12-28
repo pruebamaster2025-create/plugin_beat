@@ -1066,9 +1066,12 @@ async function spacingRefreshAutoOverlays() {
   postAnnotations();
 }
 let spacingLinkedRefreshRunning = false;
-let spacingLinkedRefreshQueued = false;
+let spacingLinkedRefreshQueuedIds = new Set();
 async function spacingRefreshLinkedOverlays(changedIds) {
-  if (spacingLinkedRefreshRunning) { spacingLinkedRefreshQueued = true; return; }
+  if (spacingLinkedRefreshRunning) {
+    (changedIds || []).forEach(id => spacingLinkedRefreshQueuedIds.add(id));
+    return;
+  }
   spacingLinkedRefreshRunning = true;
   try {
     const ids = new Set(changedIds || []);
@@ -1117,9 +1120,10 @@ async function spacingRefreshLinkedOverlays(changedIds) {
     console.error("DocBeat: no se pudieron actualizar las mediciones vinculadas", error);
   } finally {
     spacingLinkedRefreshRunning = false;
-    if (spacingLinkedRefreshQueued) {
-      spacingLinkedRefreshQueued = false;
-      // A subsequent documentchange will provide the latest source geometry.
+    if (spacingLinkedRefreshQueuedIds.size) {
+      const queuedIds = [...spacingLinkedRefreshQueuedIds];
+      spacingLinkedRefreshQueuedIds.clear();
+      spacingRefreshLinkedOverlays(queuedIds);
     }
   }
 }
@@ -1136,6 +1140,13 @@ async function registerDocumentChangeListener() {
       const changedIds = (event.documentChanges || []).map(change => change.id).filter(Boolean);
       if (changedIds.length) spacingRefreshLinkedOverlays(changedIds);
     });
+    const sourceIds = [...new Set(figma.currentPage.findAll(n => n.type === "FRAME" &&
+      n.getPluginData("docbeat.sourceNodeId")).map(n => n.getPluginData("docbeat.sourceNodeId")))];
+    if (sourceIds.length) {
+      await spacingRefreshLinkedOverlays(sourceIds);
+      figma.ui.postMessage({type:"auto-spacing-status",enabled:true,message:"Las mediciones guardadas se vincularon de nuevo con sus componentes."});
+    }
+    postAnnotations();
   } catch (error) {
     console.error("DocBeat: no se pudo activar la actualización automática de mediciones", error);
     figma.ui.postMessage({

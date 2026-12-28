@@ -24,6 +24,7 @@ Las guías usan colores distintos para dimensiones, padding exterior e interno, 
 - Las separaciones geométricas en contenedores libres describen distancias visibles; no representan tokens ni valores declarados de Auto Layout.
 - Las mediciones se dibujan en capas independientes para no cambiar la estructura del componente.
 - Las guías se actualizan cuando cambia la geometría del componente documentado o cuando activas o desactivas una opción de medición.
+- Cada capa conserva el ID de su componente de origen. Al abrir el plugin, las mediciones guardadas se resincronizan con la posición actual del componente.
 - Revisa manualmente rotaciones complejas, solapamientos y formas no ortogonales.
 
 ## Instalación en Figma
