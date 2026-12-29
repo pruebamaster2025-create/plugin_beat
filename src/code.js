@@ -595,7 +595,7 @@ let spacingAutoOptions = {
   childrenSpacing: false,
   innerGaps: false
 };
-let spacingAutoSequence = 0;
+let spacingDocumentSequence = 0;
 let spacingOptionsRefreshSequence = 0;
 const spacingRound = n => Math.round((Number(n) || 0) * 100) / 100;
 const spacingChildrenOf = n => n && "children" in n ? [...n.children] : [];
@@ -934,11 +934,19 @@ function postSpacingSelection() {
       ? "Selecciona un solo componente, frame o instancia para ver sus medidas."
       : selected.length
         ? "Selecciona un componente, frame o instancia para ver sus medidas."
-        : "Selecciona un componente y activa una medida para mostrar sus guías.";
+        : "Selecciona un componente, elige las guías y pulsa «Documentar medidas de la selección».";
     figma.ui.postMessage({type:"spacing-selection", data:null, error});
+    figma.ui.postMessage({type:"auto-spacing-status",enabled:true,message:selected.length
+      ? "Las mediciones guardadas permanecen en el lienzo."
+      : "Las mediciones guardadas permanecen en el lienzo aunque no haya una selección activa."});
     return;
   }
   figma.ui.postMessage({type:"spacing-selection", data:spacingMeasureNode(n)});
+  const hasOverlay = figma.currentPage.findAll(node => node.type === "FRAME" &&
+    node.getPluginData("docbeat.sourceNodeId") === n.id).length > 0;
+  figma.ui.postMessage({type:"auto-spacing-status",enabled:true,message:hasOverlay
+    ? "Las medidas de este componente siguen documentadas."
+    : "Selección lista. Pulsa «Documentar medidas de la selección» cuando quieras guardarlas."});
 }
 function spacingRemoveAutoOverlays() {
   const overlays = figma.currentPage.findAll(n =>
@@ -962,72 +970,51 @@ function spacingIsInsideMeasurementOverlay(node) {
   }
   return false;
 }
-function spacingSavedAutoOptions() {
-  const saved = {dimensions:false,outerPadding:false,innerPadding:false,childrenSpacing:false,innerGaps:false};
-  const overlays = figma.currentPage.findAll(n => n.type === "FRAME" && n.getPluginData("docbeat.kind") === "auto");
-  for (const overlay of overlays) {
-    try {
-      const options = JSON.parse(overlay.getPluginData("docbeat.options") || "{}");
-      for (const key of Object.keys(saved)) saved[key] = saved[key] || options[key] === true;
-    } catch (_) {}
-  }
-  return saved;
-}
-async function spacingAutoMeasureSelection() {
-  const request = ++spacingAutoSequence;
+async function spacingDocumentSelection(requestedOptions) {
+  const request = ++spacingDocumentSequence;
   const selected = figma.currentPage.selection;
-  if (!Object.values(spacingAutoOptions).some(Boolean)) spacingAutoOptions = spacingSavedAutoOptions();
-  // Automatic annotations are generated only for one explicit selection.
   const node = selected.length === 1 ? selected[0] : null;
-  const eligible = node && spacingIsSupportedSelection(node) &&
-    !spacingIsInsideMeasurementOverlay(node) &&
-    !node.getPluginData("docbeat.sourceNodeId");
-
-  if (!eligible) {
+  if (!node || !spacingIsSupportedSelection(node) || spacingIsInsideMeasurementOverlay(node) || node.getPluginData("docbeat.sourceNodeId")) {
     const message = selected.length > 1
-      ? "Las guías documentadas permanecen visibles. Selecciona un solo elemento para añadir más medidas."
-      : selected.length
-        ? "Las guías documentadas permanecen visibles. Selecciona un componente, frame o instancia para añadir medidas."
-        : "Las guías documentadas permanecen visibles aunque no haya una selección activa.";
-    figma.ui.postMessage({type:"auto-spacing-status",enabled:true,message});
-    postAnnotations();
+      ? "Selecciona un solo componente, frame o instancia para documentar sus medidas."
+      : "Selecciona un componente, frame o instancia para documentar sus medidas.";
+    figma.ui.postMessage({type:"auto-spacing-status",enabled:true,error:true,message});
     return;
   }
-  if (!Object.values(spacingAutoOptions).some(Boolean)) {
-    figma.ui.postMessage({type:"auto-spacing-status",enabled:true,message:"Activa una medida para documentar este elemento."});
-    postAnnotations();
-    return;
-  }
-
-  const existing = figma.currentPage.findAll(n => n.type === "FRAME" &&
-    n.getPluginData("docbeat.kind") === "auto" && n.getPluginData("docbeat.sourceNodeId") === node.id);
-  if (existing.length) {
-    figma.ui.postMessage({type:"auto-spacing-status",enabled:true,message:"Las medidas de «" + node.name + "» ya están documentadas."});
-    postAnnotations();
+  const options = {
+    dimensions: !!requestedOptions && requestedOptions.dimensions === true,
+    outerPadding: !!requestedOptions && requestedOptions.outerPadding === true,
+    innerPadding: !!requestedOptions && requestedOptions.innerPadding === true,
+    childrenSpacing: !!requestedOptions && requestedOptions.childrenSpacing === true,
+    innerGaps: !!requestedOptions && requestedOptions.innerGaps === true
+  };
+  if (!Object.values(options).some(Boolean)) {
+    figma.ui.postMessage({type:"auto-spacing-status",enabled:true,error:true,message:"Activa al menos una medida antes de documentar la selección."});
     return;
   }
   try {
     await spacingLoadFonts();
-    if (request !== spacingAutoSequence) return;
+    if (request !== spacingDocumentSequence) return;
     const current = figma.currentPage.selection;
     if (current.length !== 1 || current[0].id !== node.id || node.removed) return;
-    const existingAfterLoad = figma.currentPage.findAll(n => n.type === "FRAME" &&
+    spacingAutoOptions = options;
+    const existing = figma.currentPage.findAll(n => n.type === "FRAME" &&
       n.getPluginData("docbeat.kind") === "auto" && n.getPluginData("docbeat.sourceNodeId") === node.id);
-    if (existingAfterLoad.length) { postAnnotations(); return; }
-    spacingCreateOverlay(node, spacingAutoOptions, SPACING_AUTO_PREFIX);
+    existing.forEach(overlay => overlay.remove());
+    spacingCreateOverlay(node, options, SPACING_AUTO_PREFIX);
     figma.ui.postMessage({
       type:"auto-spacing-status",
       enabled:true,
-      message:"Mediciones actualizadas automáticamente para «" + node.name + "»."
+      message:"Medidas documentadas para «" + node.name + "»."
     });
     postAnnotations();
   } catch (error) {
-    if (request === spacingAutoSequence) {
+    if (request === spacingDocumentSequence) {
       figma.ui.postMessage({
         type:"auto-spacing-status",
         enabled:true,
         error:true,
-        message:"No se pudieron generar las mediciones automáticas: " +
+        message:"No se pudieron documentar las medidas: " +
           (error && error.message ? error.message : String(error))
       });
     }
@@ -1052,10 +1039,6 @@ async function spacingRefreshAutoOverlays() {
     }
   }
   if (request !== spacingOptionsRefreshSequence) return;
-  const selected = figma.currentPage.selection;
-  if (selected.length === 1 && spacingIsSupportedSelection(selected[0]) && !spacingIsInsideMeasurementOverlay(selected[0])) {
-    sources.set(selected[0].id, selected[0]);
-  }
   spacingRemoveAutoOverlays();
   if (hasOptions) {
     for (const source of sources.values()) spacingCreateOverlay(source, spacingAutoOptions, SPACING_AUTO_PREFIX);
@@ -1178,24 +1161,21 @@ function postAnnotations() {
     const name=n.name.startsWith(SPACING_AUTO_PREFIX)?n.name.slice(SPACING_AUTO_PREFIX.length):
       n.name.startsWith(SPACING_MEASURE_PREFIX)?n.name.slice(SPACING_MEASURE_PREFIX.length):
       source && !source.removed?source.name:"Medición";
-    return {id:n.id,name,width:Math.round(n.width),height:Math.round(n.height),kind:n.getPluginData("docbeat.kind"),options};
+    return {id:n.id,sourceId,name,width:Math.round(n.width),height:Math.round(n.height),kind:n.getPluginData("docbeat.kind"),options};
   })});
 }
 figma.on("selectionchange", () => {
   refreshAll();
-  spacingAutoMeasureSelection();
 });
 refreshAll();
-spacingAutoMeasureSelection();
 
 figma.ui.onmessage = async (msg) => {
   if (!msg || !msg.type) return;
   if (msg.type === "refresh") {
     await refreshAll();
-    await spacingAutoMeasureSelection();
     return;
   }
-  if (msg.type === "auto-measure-setting") {
+  if (msg.type === "spacing-options-setting") {
     if (msg.options && typeof msg.options === "object") {
       spacingAutoOptions = {
         dimensions: msg.options.dimensions === true,
@@ -1206,6 +1186,10 @@ figma.ui.onmessage = async (msg) => {
       };
     }
     await spacingRefreshAutoOverlays();
+    return;
+  }
+  if (msg.type === "document-spacing-selection") {
+    await spacingDocumentSelection(msg.options || {});
     return;
   }
   if (msg.type === "close") { figma.closePlugin(); return; }

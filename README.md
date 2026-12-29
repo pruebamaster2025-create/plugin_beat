@@ -6,8 +6,8 @@ Plugin de Figma para consultar propiedades de componentes y documentar sus medid
 
 1. Selecciona un componente, una instancia o un conjunto de variantes.
 2. En **Propiedades**, revisa las dimensiones, variantes y propiedades expuestas. Usa **Crear ficha en el lienzo** para generar una documentación visual.
-3. En **Espaciado**, selecciona un componente y activa las medidas que quieres documentar. Las guías permanecen en el lienzo al cambiar la selección y se quitan al desactivar su opción.
-4. Consulta los componentes documentados en **Documentadas en el lienzo**. Para quitar una categoría de guías, desactiva su opción.
+3. En **Espaciado**, selecciona un componente, activa las medidas deseadas y pulsa **Documentar medidas de la selección**. Seleccionar otro elemento no crea guías nuevas; las capas ya guardadas permanecen en el lienzo.
+4. Consulta los componentes documentados en **Documentadas en el lienzo**. Al desactivar una opción, esa categoría se quita de las mediciones guardadas.
 
 ## Medidas disponibles
 
